@@ -13,7 +13,7 @@ record() {
     "$@" --console=plain 2>&1 \
         | sed -e "s#$PWD#/path/to/android-test-failures-demo#g" \
         | grep -vE '^> Task :.*(NO-SOURCE|UP-TO-DATE|SKIPPED)$' \
-        | awk '!/^> Task :[a-z]+:[a-zA-Z0-9]+$/ || /:test([A-Za-z]*UnitTest)?$/' \
+        | awk '!/^> Task :[a-z-]+:[a-zA-Z0-9]+$/ || /:test([A-Za-z]*UnitTest)?$/' \
         >> "recordings/$name.txt"
 }
 
