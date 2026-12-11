@@ -10,6 +10,7 @@ This small Android build shows three changes coming in Gradle 9.10.
   Now the build prints a single link, to a summary page with a row for each test task, each linking to its full report.
 - **Custom tabs in the test report** ([gradle/gradle#39834](https://github.com/gradle/gradle/pull/39834)).
   A plugin can add its own tabs to the page of each test, for example to show the images of a failed screenshot test.
+  This works for the report of each test task, and for a `TestReport` task that combines the results of several test tasks into one report.
 
 On Android, `./gradlew test` runs a unit test task for every module and every variant.
 With these changes, one run tells you which variants fail and which pass, on one page.
@@ -217,6 +218,56 @@ A test that published no images gets no `screenshot` tab, so it only shows up on
 
 The built-in "attachments" and "data" tabs list the same files and entry, without the side-by-side view.
 The contributor is about 90 lines of Java: [ScreenshotContributor.java](report-entries/src/main/java/demo/report/ScreenshotContributor.java).
+
+## 6. After: one combined report with the screenshot tab
+
+The root project has a `testReport` task of type `TestReport`, which combines the results of every unit test task into one HTML report.
+The `report-entries` plugin registers the same `screenshot` entry on it:
+
+```java
+project.getTasks().withType(TestReport.class).configureEach(report ->
+    report.getCustomHtmlReportEntries().register("screenshot", ScreenshotContributor.class)
+);
+```
+
+```
+$ ./after.sh testReport
+
+> Task :core:test
+
+> Task :app:testFreeDebugUnitTest
+
+> Task :feature:testDebugUnitTest FAILED
+
+GreeterTest > trimsName() FAILED
+    org.opentest4j.AssertionFailedError at GreeterTest.kt:14
+
+2 tests completed, 1 failed
+
+> Task :app:testPaidDebugUnitTest FAILED
+
+PlanCardTest > matchesGolden(TestReporter) FAILED
+    org.opentest4j.AssertionFailedError at PlanCardTest.kt:26
+
+ProjectsTest > canCreateFirstProject() FAILED
+    org.opentest4j.AssertionFailedError at ProjectsTest.kt:9
+
+2 tests completed, 2 failed
+
+> Task :testReport
+
+There were failing tests. See the report at: file:///path/to/android-test-failures-demo/build/reports/aggregate-test-results/index.html
+
+FAILURE: Build completed with 2 failures.
+```
+
+`testReport` runs even though two of the test tasks it reads from failed, because their failures are verification failures.
+With Gradle 9.9.3, the build stops at the first failing test task, and `testReport` never runs.
+
+The report is in `build/reports/tests/all/index.html`.
+It shows each test once, with a tab for each test task that ran it, so the `free` and `paid` runs of `PlanCardTest` are on the same page.
+The `paid` run has the same `screenshot` tab as in the report of `testPaidDebugUnitTest`.
+Full output: [recordings/6-after-test-report.txt](recordings/6-after-test-report.txt).
 
 ## Instrumented tests
 

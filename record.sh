@@ -24,3 +24,4 @@ record 1-before ./before.sh test
 record 2-before-continue ./before.sh test --continue
 record 3-after ./after.sh test
 record 4-after-no-continue ./after.sh test --no-continue
+record 6-after-test-report ./after.sh testReport

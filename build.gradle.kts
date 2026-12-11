@@ -26,7 +26,19 @@ val hasCustomReportEntries = try {
     false
 }
 if (hasCustomReportEntries) {
-    subprojects {
+    allprojects {
         apply(plugin = "demo.screenshot-report")
     }
+}
+
+tasks.register<TestReport>("testReport") {
+    description = "Combines the results of every unit test task into one report."
+    destinationDirectory = layout.buildDirectory.dir("reports/tests/all")
+    // AGP registers its unit test tasks after the projects are evaluated, so look them up only when Gradle resolves
+    // the file collection.
+    testResults.from(
+        Callable {
+            subprojects.flatMap { project -> project.tasks.withType<Test>().map { it.binaryResultsDirectory } }
+        }
+    )
 }
