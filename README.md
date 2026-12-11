@@ -1,6 +1,6 @@
 # Failing Android tests in Gradle 9.10: every variant runs, one link to the results
 
-This small Android build shows two changes coming in Gradle 9.10.
+This small Android build shows three changes coming in Gradle 9.10.
 
 - **The build keeps going after failing tests** ([gradle/gradle#39963](https://github.com/gradle/gradle/pull/39963)).
   Before, the first failing test task stopped the build, so the tests of other modules and other variants never ran.
@@ -8,6 +8,8 @@ This small Android build shows two changes coming in Gradle 9.10.
 - **One link to one page with every result** ([gradle/gradle#40043](https://github.com/gradle/gradle/pull/40043)).
   Before, each failed task printed a link to its own report.
   Now the build prints a single link, to a summary page with a row for each test task, each linking to its full report.
+- **Custom tabs in the test report** ([gradle/gradle#39834](https://github.com/gradle/gradle/pull/39834)).
+  A plugin can add its own tabs to the page of each test, for example to show the images of a failed screenshot test.
 
 On Android, `./gradlew test` runs a unit test task for every module and every variant.
 With these changes, one run tells you which variants fail and which pass, on one page.
@@ -30,9 +32,13 @@ It has two bugs.
 - **Only the `paid` flavor is broken.** `app` limits how many projects a user can create, with a limit per flavor.
   The `paid` flavor sets it to `0`, meant as "unlimited", but the code treats it as a limit, so a paid user cannot create any project.
   `ProjectsTest` runs for both flavors. It passes for `free` and fails for `paid`.
+  `PlanCardTest`, a screenshot test of the card that shows the plan, fails for `paid` too: the card says "Up to 0 projects" instead of "Unlimited projects".
 - **`feature` has an ordinary bug.** `Greeter` does not trim names, and `GreeterTest` fails.
 
 AGP 9 creates unit test tasks for the debug build type only, so there is no `testReleaseUnitTest`.
+
+`report-entries` is an included build with the plugin that adds the screenshot tab.
+Gradle 9.9.3 doesn't have the API it needs, so `./before.sh` runs without it.
 
 ## Running it yourself
 
@@ -40,7 +46,7 @@ You need a JDK 17, which runs the Gradle wrapper and daemon, and the Android SDK
 Set `ANDROID_HOME`, or `sdk.dir` in `local.properties`.
 
 - `./before.sh` runs Gradle 9.9.3, the current release, through the wrapper.
-- `./after.sh` runs Gradle 9.10.0-milestone-1, which contains both changes.
+- `./after.sh` runs Gradle 9.10.0-milestone-1, which contains all three changes.
   It uses a second copy of the wrapper, in `gradle/after`, and downloads the milestone on its first run.
 
 `./record.sh` runs every scenario below from a clean state and writes the output to `recordings/`.
@@ -121,10 +127,13 @@ GreeterTest > trimsName() FAILED
 
 > Task :app:testPaidDebugUnitTest FAILED
 
+PlanCardTest > matchesGolden(TestReporter) FAILED
+    org.opentest4j.AssertionFailedError at PlanCardTest.kt:26
+
 ProjectsTest > canCreateFirstProject() FAILED
     org.opentest4j.AssertionFailedError at ProjectsTest.kt:9
 
-1 test completed, 1 failed
+2 tests completed, 2 failed
 
 There were failing tests. See the report at: file:///path/to/android-test-failures-demo/build/reports/aggregate-test-results/index.html
 
@@ -158,7 +167,7 @@ The All tab, shown at the top of this page, puts the two flavors of `app` next t
 
 Each row links to the full report of that task:
 
-![The report of testPaidDebugUnitTest, with ProjectsTest failed](screenshots/paid-debug-report.png)
+![The report of testPaidDebugUnitTest, with PlanCardTest and ProjectsTest failed](screenshots/paid-debug-report.png)
 
 ## 4. After: stopping at the first failing test, on request
 
@@ -188,6 +197,27 @@ Only failing tests and other verification failures, such as code quality violati
 A compilation error still stops the build, as before.
 Full output: [recordings/4-after-no-continue.txt](recordings/4-after-no-continue.txt).
 
+## 5. After: a screenshot tab in the test report
+
+`PlanCardTest` stands in for a screenshot testing library, which would render the card and compare it to a golden image.
+For `paid`, it publishes bundled expected, actual and diff images with JUnit's `TestReporter.publishFile`, and the number of pixels that differ with `publishEntry`, then fails.
+
+The `report-entries` plugin registers a custom entry named `screenshot` on every test task:
+
+```java
+project.getTasks().withType(Test.class).configureEach(test ->
+    test.getReports().getCustomHtmlReportEntries().register("screenshot", ScreenshotContributor.class)
+);
+```
+
+For each test, `ScreenshotContributor` looks for the three images in what the test published, and shows them side by side, embedded in the report.
+A test that published no images gets no `screenshot` tab, so it only shows up on `PlanCardTest`:
+
+![The page of PlanCardTest in the report of testPaidDebugUnitTest, with the screenshot tab: the expected card says "Unlimited projects", the actual one "Up to 0 projects", and the diff marks the text](screenshots/paid-screenshot-tab.png)
+
+The built-in "attachments" and "data" tabs list the same files and entry, without the side-by-side view.
+The contributor is about 90 lines of Java: [ScreenshotContributor.java](report-entries/src/main/java/demo/report/ScreenshotContributor.java).
+
 ## Instrumented tests
 
 This demo covers local unit tests only, because instrumented tests need a device or an emulator.
@@ -199,3 +229,4 @@ We did not run them, but inspected the AGP 9.5.2 and 9.6.0-alpha08 code.
   So they are **not on the summary page**, and their failure still links to their own report.
 
 They would join the summary page if AGP reported their results through Gradle's [Test Event Reporting API](https://docs.gradle.org/current/userguide/test_reporting_api.html), the way any test runner can.
+With custom entries, AGP could then also add its own views of their results, like the side-by-side diff above for its screenshot tests.
