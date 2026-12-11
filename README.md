@@ -36,21 +36,12 @@ AGP 9 creates unit test tasks for the debug build type only, so there is no `tes
 
 ## Running it yourself
 
-You need a JDK 17, which runs the Gradle daemon, and the Android SDK with platform 36.
+You need a JDK 17, which runs the Gradle wrapper and daemon, and the Android SDK with platform 36.
 Set `ANDROID_HOME`, or `sdk.dir` in `local.properties`.
 
 - `./before.sh` runs Gradle 9.9.3, the current release, through the wrapper.
-- `./after.sh` runs Gradle built from [gradle/gradle#40043](https://github.com/gradle/gradle/pull/40043), which already contains [gradle/gradle#39963](https://github.com/gradle/gradle/pull/39963).
-  Until a nightly has both, build it from source:
-
-  ```
-  git clone https://github.com/gradle/gradle.git
-  cd gradle
-  git fetch origin pull/40043/head
-  git switch --detach FETCH_HEAD
-  ./gradlew install -Pgradle_installPath=$HOME/gradle-pr40043
-  export GRADLE_AFTER=$HOME/gradle-pr40043
-  ```
+- `./after.sh` runs Gradle 9.10.0-milestone-1, which contains both changes.
+  It uses a second copy of the wrapper, in `gradle/after`, and downloads the milestone on its first run.
 
 `./record.sh` runs every scenario below from a clean state and writes the output to `recordings/`.
 It keeps only the lines of the test tasks, and the outputs below leave out a few more lines.
